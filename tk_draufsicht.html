@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draufsicht der Seeseite</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1a1f26; --muted: #46505e; --card: #ffffff; --line: #b9c3d0;
+  --accent: #0b4fbf; --accent-fg: #ffffff; --focus: #b35900;
+}
+html.dunkel {
+  --bg: #0e1117; --fg: #e8edf3; --muted: #aeb8c6; --card: #171c24; --line: #3a4658;
+  --accent: #8ab8ff; --accent-fg: #0b1220; --focus: #ffb454;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; overflow-x: hidden; }
+.seite { width: 100%; padding: 2px 2px 6px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.steuerung { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 0 0 8px; }
+.knoepfe { display: flex; flex-wrap: wrap; gap: 6px; }
+button, select, input[type=range] { font: inherit; color: inherit; }
+button { min-height: 40px; min-width: 40px; padding: 2px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.haupt { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; min-width: 110px; }
+.tempo { display: flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--muted); }
+.tempo select { min-height: 40px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); padding: 2px 6px; }
+.zeitblock { flex: 1 1 260px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.zeitblock label { font-size: 0.875rem; color: var(--muted); }
+.zeitblock input[type=range] { flex: 1 1 140px; min-width: 0; width: 100%; accent-color: var(--accent); height: 28px; }
+.zeitanzeige { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.felder { display: grid; grid-template-columns: minmax(0, 640px); gap: 14px; }
+@media (min-width: 760px) { .felder.zwei { grid-template-columns: minmax(0, 640px) minmax(0, 640px); } }
+.feld { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px 10px; min-width: 0; background: var(--card); }
+.feld h2 { font-size: 1rem; margin: 0 0 2px; }
+.zeile { margin: 0; font-size: 0.875rem; color: var(--muted); min-height: 2.9em; }
+.zeile b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.leinwand { display: block; width: 100%; height: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; }
+details { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; background: var(--card); }
+summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-weight: 600; font-size: 0.9375rem; }
+summary::before { content: "▸ "; margin-right: 4px; }
+details[open] summary::before { content: "▾ "; }
+.legende { list-style: none; margin: 4px 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 12px; }
+.legende li { display: flex; align-items: center; gap: 8px; font-size: 0.875rem; }
+.legende canvas { flex: 0 0 auto; border: 1px solid var(--line); border-radius: 4px; }
+.klein { font-size: 0.8125rem; color: var(--muted); margin: 4px 0; }
+</style>
+</head>
+<body>
+<div class="seite">
+  <noscript><p>Die Draufsicht braucht JavaScript.</p></noscript>
+  <div class="steuerung" role="group" aria-label="Wiedergabe">
+    <div class="knoepfe">
+      <button type="button" id="b-anfang" aria-label="Zurück zum Anfang">Anfang</button>
+      <button type="button" id="b-zurueck" aria-label="10 Sekunden zurück">&minus;10 s</button>
+      <button type="button" id="b-spiel" class="haupt">Abspielen</button>
+      <button type="button" id="b-vor" aria-label="10 Sekunden vor">+10 s</button>
+    </div>
+    <label class="tempo">Tempo
+      <select id="tempo"><option value="1">1×</option><option value="5">5×</option><option value="20" selected>20×</option><option value="60">60×</option><option value="200">200×</option></select>
+    </label>
+    <div class="zeitblock">
+      <label for="regler">Zeit</label>
+      <input type="range" id="regler" min="0" max="1800" step="1" value="0">
+      <span class="zeitanzeige" id="zeit-text" aria-hidden="true">0 min 00 s</span>
+    </div>
+  </div>
+  <div class="felder" id="felder"></div>
+  <details id="legendenkasten">
+    <summary>Legende und was man sieht</summary>
+    <ul class="legende" id="legende"></ul>
+    <p class="klein">Oben liegt das Schiff, darunter stehen drei Containerbrücken. Jede wechselt zwischen der Schiffsseite (Katze zum Schiff und zurück), der Übergabe an Land und dem Warten. Unter jeder Brücke liegen die Plätze (Spuren für ATT, Bodenplätze für das Straddle). Auf dem Vorfeld fahren die Fahrzeuge zwischen den Brücken und den Stapelblöcken. Am Kopf jedes Blocks liegen die Übergabeplätze; je Block arbeitet ein Stapelkran längs des Blocks.</p>
+    <p class="klein">Quer ist die Zeichnung maßstäblich, längs nicht: Der Bereich vom Schiff bis zu den Übergabeplätzen ist gestreckt, die Blöcke sind verkürzt. Symbole für Fahrzeuge, Plätze und Kräne sind vergrößert. Fahrzeuge behindern sich in diesem Modell nicht und können sich überlagern. Das Gleiten zwischen zwei Ereignissen ist nur Darstellung.</p>
+  </details>
+  <p class="sr-only" id="sr-text" aria-live="off">Draufsicht wird aufgebaut.</p>
+</div>
+
+<script id="daten" type="application/json">__DATEN__</script>
+
+<script id="kern">
+"use strict";
+/* Kern: wertet eine Szene zu einer Zeit aus (nichts wird gerechnet, nur nachgeschlagen und zwischen den
+   Stützstellen der Szene gleichmäßig verschoben) und zeichnet den Zustand. Ohne DOM benutzbar. */
+var Kern = (function () {
+  var X0 = -8, Y0 = -48, Y1 = 326;
+  var BODEN_PX = 74;
+  var SCHIFF_Y0 = -45, SCHIFF_Y1 = -8;
+  /* Längs nicht maßstäblich: vom Schiff bis zu den Übergabeplätzen gestreckt, die Blöcke darunter verkürzt. */
+  var Y_GRENZE = 64, STRECK_SCHIFF = 1.2, STRECK_KAI = 1.7, STAUCH_BLOCK = 0.45;
+  function bildY(y) {                 // Meter längs → gezeichnete Meter ab dem oberen Rand
+    var schiff = (Math.min(y, SCHIFF_Y1) - Y0) * STRECK_SCHIFF;
+    if (y <= SCHIFF_Y1) { return schiff; }
+    if (y <= Y_GRENZE) { return schiff + (y - SCHIFF_Y1) * STRECK_KAI; }
+    return schiff + (Y_GRENZE - SCHIFF_Y1) * STRECK_KAI + (y - Y_GRENZE) * STAUCH_BLOCK;
+  }
+  function weltRechts(sz) { return Math.max(250, sz.anlage.block_x[sz.anlage.n_bloecke - 1] + 30); }
+  var KATZE_SCHIFF = -29, KATZE_LAND = 2;
+  var SLOT_K_PITCH = 6, SLOT_K_Y = 9.5;
+  var SLOT_B_BREITE = 28;
+  var ASC_BREITE = 28;
+  var PHASEN = ["schiff", "uebergabe", "wartet", "stillstand"];
+  var ASC_PHASEN = ["frei", "wartet_platz", "leer", "aufnehmen", "beladen", "wartet_att", "absetzen"];
+  var GRUND = ["", "Fahrzeug", "Platz", "Container"];
+
+  function suche(arr, t) {
+    var lo = 0, hi = arr.length - 1, r = -1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (arr[mid][0] <= t) { r = mid; lo = mid + 1; } else { hi = mid - 1; }
+    }
+    return r;
+  }
+  function zaehleBis(arr, t) {
+    var lo = 0, hi = arr.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (arr[mid] <= t) { lo = mid + 1; } else { hi = mid; }
+    }
+    return lo;
+  }
+  function vorbereiten(sz) {
+    if (sz._bereit) { return sz; }
+    sz._cum = sz.bruecke.map(function (ph) {
+      var c = [], s = 0;
+      for (var i = 0; i < ph.length; i++) {
+        c.push(s);
+        if (ph[i][2] === 2) { s += ph[i][1] - ph[i][0]; }
+      }
+      c.push(s);
+      return c;
+    });
+    sz._bereit = true;
+    return sz;
+  }
+
+  // ---------------------------------------------------------------- Geometrie (Meter)
+  function ortXY(an, ort) {
+    if (ort < an.n_bruecken) { return [an.bruecken_x[ort], 0]; }
+    return [an.block_x[ort - an.n_bruecken], an.block_y];
+  }
+  /* Weg zwischen zwei Orten: erst in x, dann in y; gleichmäßig in der Zeit. Rückgabe [x, y, waagerecht]. */
+  function wegXY(an, von, nach, f) {
+    var a = ortXY(an, von), b = ortXY(an, nach);
+    var dx = b[0] - a[0], dy = b[1] - a[1];
+    var lx = Math.abs(dx), ly = Math.abs(dy);
+    var s = Math.max(0, Math.min(1, f)) * (lx + ly);
+    if (s <= lx) { return [a[0] + (lx > 0 ? Math.sign(dx) * s : 0), a[1], lx > 0]; }
+    return [b[0], a[1] + Math.sign(dy) * (s - lx), false];
+  }
+  function slotK(an, b, i, p) { return [an.bruecken_x[b] + (i - (p - 1) / 2) * SLOT_K_PITCH, SLOT_K_Y]; }
+  function slotB(an, j, i, z) {
+    var pitch = SLOT_B_BREITE / z;
+    return [an.block_x[j] - SLOT_B_BREITE / 2 + pitch * (i + 0.5), an.block_y];
+  }
+  function ascXY(an, j, bay, reihe) {
+    return [an.block_x[j] - ASC_BREITE / 2 + (reihe + 0.5) * (ASC_BREITE / an.n_reihe), an.block_y + bay * an.bay_m];
+  }
+
+  // ---------------------------------------------------------------- Auswertung
+  function auswerten(sz, t) {
+    vorbereiten(sz);
+    var an = sz.anlage, nb = an.n_bruecken, ny = an.n_bloecke;
+    t = Math.max(0, Math.min(sz.dauer - 0.05, t));
+    var z = { t: t, fertig: [], fertigGesamt: 0, br: [], fz: [], asc: [], pk: [], pb: [], warteSumme: 0, warteAnteil: null };
+    var b, i, p, f;
+    for (b = 0; b < nb; b++) {
+      var n = zaehleBis(sz.fertig[b], t);
+      z.fertig.push(n);
+      z.fertigGesamt += n;
+      var ph = sz.bruecke[b];
+      i = suche(ph, t);
+      var e;
+      if (i >= 0 && t < ph[i][1]) {
+        p = ph[i];
+        e = { phase: PHASEN[p[2]], f: (t - p[0]) / (p[1] - p[0]), grund: p[2] === 2 ? p[3] : 0, v: p[2] === 1 ? p[3] : -1, k: p[4],
+              warte: sz._cum[b][i] + (p[2] === 2 ? t - p[0] : 0) };
+      } else {
+        e = { phase: "fertig", f: 1, grund: 0, v: -1, k: -1, warte: sz._cum[b][i >= 0 ? i + 1 : 0] };
+      }
+      z.br.push(e);
+      z.warteSumme += e.warte;
+    }
+    z.warteAnteil = t > 0 ? z.warteSumme / (nb * t) : null;
+    for (var v = 0; v < sz.fz.length; v++) {
+      var segs = sz.fz[v];
+      i = suche(segs, t);
+      if (i < 0) { i = 0; }
+      var g = segs[i] || [0, 0, 0, 0, 0, -1, 0, -1, -1];
+      if (g[2] === 1) {
+        f = t >= g[1] ? 1 : (t - g[0]) / (g[1] - g[0]);
+        if (g.length > 9) { f = g[8] + (g[9] - g[8]) * f; }              // angeschnittene Fahrt
+        z.fz.push({ art: "fahrt", von: g[3], nach: g[4], f: f, ort: g[4], modus: 1, slot: -1, beladen: g[5] === 1, b: g[6], k: g[7], seit: g[0] });
+      } else {
+        z.fz.push({ art: "steht", von: g[3], nach: g[3], f: 0, ort: g[3], modus: g[4], slot: g[5], beladen: g[6] === 1, b: g[7], k: g[8], seit: g[0] });
+      }
+    }
+    for (var j = 0; j < ny; j++) {
+      var as = sz.asc[j];
+      i = suche(as, t);
+      if (i < 0) {
+        z.asc.push({ phase: "frei", code: 0, bay: 0, reihe: 0, b: -1, k: -1, f: 0 });
+      } else {
+        p = as[i];
+        f = t >= p[1] ? 1 : (t - p[0]) / (p[1] - p[0]);
+        z.asc.push({ phase: ASC_PHASEN[p[2]], code: p[2], bay: p[3] + (p[5] - p[3]) * f, reihe: p[4] + (p[6] - p[4]) * f, b: p[7], k: p[8], f: f });
+      }
+    }
+    function plaetze(gruppe) {
+      return gruppe.map(function (slots) {
+        return slots.map(function (liste) {
+          var q = suche(liste, t);
+          if (q >= 0 && t < liste[q][1]) { return { s: liste[q][2], v: liste[q][3], b: liste[q][4], k: liste[q][5] }; }
+          return null;
+        });
+      });
+    }
+    z.pk = plaetze(sz.plaetze_k);
+    z.pb = plaetze(sz.plaetze_b);
+    return z;
+  }
+
+  /* Bildposition (Meter) und Ausrichtung jedes Fahrzeugs. Wartende Fahrzeuge ohne Platz stehen in einer Reihe vor dem Ort,
+     geordnet nach Beginn des Wartens und Nummer; fahrende folgen dem Weg. */
+  function positionen(sz, z) {
+    var an = sz.anlage, pos = new Array(z.fz.length), gruppen = {}, v, e;
+    for (v = 0; v < z.fz.length; v++) {
+      e = z.fz[v];
+      if (e.art === "fahrt") {
+        var w = wegXY(an, e.von, e.nach, e.f);
+        pos[v] = { x: w[0], y: w[1], waagerecht: w[2] };
+      } else if (e.slot >= 0) {
+        var s = e.ort < an.n_bruecken ? slotK(an, e.ort, e.slot, an.p) : slotB(an, e.ort - an.n_bruecken, e.slot, an.z);
+        pos[v] = { x: s[0], y: s[1], waagerecht: false };
+      } else {
+        (gruppen[e.ort] = gruppen[e.ort] || []).push(v);
+      }
+    }
+    Object.keys(gruppen).forEach(function (ort) {
+      var liste = gruppen[ort].slice().sort(function (a, b) { return (z.fz[a].seit - z.fz[b].seit) || (a - b); });
+      var o = Number(ort), c = ortXY(an, o);
+      liste.forEach(function (vv, idx) {
+        var x, y;
+        if (o < an.n_bruecken) {
+          x = c[0] + ((idx % 6) - 2.5) * 6.5; y = 20 + Math.floor(idx / 6) * 7.5;
+        } else {
+          x = c[0] + ((idx % 4) - 1.5) * 6.5; y = 50 - Math.floor(idx / 4) * 7.5;
+        }
+        pos[vv] = { x: x, y: y, waagerecht: false };
+      });
+    });
+    return pos;
+  }
+
+  // ---------------------------------------------------------------- Farben
+  function palette(dunkel) {
+    if (dunkel) {
+      return { bg: "#171c24", schiff: "#1f3a52", schiffText: "#d6e6f5", kai: "#cbd5e1", vorfeld: "#1d232c", block: "#2b3340", blockRand: "#6c7a8f",
+        text: "#e8edf3", platz: "#9aa8bb", platzFuell: "#2f3a4a", struktur: "#cbd5e1",
+        schiffsseite: "#6aa7ff", uebergabe: "#4cc38a", wartet: "#ffa657", wartetLinie: "#2a1700", stillstand: "#ff7b72",
+        frei: "#8b97a8", freiFuell: "#3a4352", leer: "#171c24", fahrt: "#6aa7ff", container: "#d7ae6e", containerRand: "#3b2a10",
+        asc: "#c9a2ff", chipText: "#0b1220", wartetText: "#0b1220" };
+    }
+    return { bg: "#ffffff", schiff: "#cfe0ee", schiffText: "#1b3a57", kai: "#394150", vorfeld: "#eef1f5", block: "#dde3ec", blockRand: "#7b8798",
+      text: "#1a1f26", platz: "#5b6677", platzFuell: "#e7ebf1", struktur: "#394150",
+      schiffsseite: "#1f6feb", uebergabe: "#1a7f37", wartet: "#e06a00", wartetLinie: "#5c2a00", stillstand: "#cf222e",
+      frei: "#7c8794", freiFuell: "#e3e7ec", leer: "#ffffff", fahrt: "#1f6feb", container: "#b07a2a", containerRand: "#3b2a10",
+      asc: "#6f42c1", chipText: "#ffffff", wartetText: "#1a1f26" };
+  }
+
+  // ---------------------------------------------------------------- Zeichnen
+  var SCHRIFT = "12px system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif";
+  function schraffur(ctx, x, y, w, h, farbe, abstand) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.strokeStyle = farbe;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (var d = -h; d < w; d += abstand) {
+      ctx.moveTo(x + d, y + h);
+      ctx.lineTo(x + d + h, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  function behaelter(ctx, cx, cy, w, h, pal, gestrichelt) {
+    ctx.save();
+    ctx.fillStyle = pal.container;
+    ctx.strokeStyle = pal.containerRand;
+    ctx.lineWidth = 1;
+    if (gestrichelt) { ctx.setLineDash([2, 2]); ctx.globalAlpha = 0.65; }
+    ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
+    ctx.strokeRect(cx - w / 2 + 0.5, cy - h / 2 + 0.5, w - 1, h - 1);
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    if (w >= h) {
+      ctx.moveTo(cx - w / 6, cy - h / 2); ctx.lineTo(cx - w / 6, cy + h / 2);
+      ctx.moveTo(cx + w / 6, cy - h / 2); ctx.lineTo(cx + w / 6, cy + h / 2);
+    } else {
+      ctx.moveTo(cx - w / 2, cy - h / 6); ctx.lineTo(cx + w / 2, cy - h / 6);
+      ctx.moveTo(cx - w / 2, cy + h / 6); ctx.lineTo(cx + w / 2, cy + h / 6);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  /* art: frei | fahrt | wartet | bedient */
+  function fahrzeug(ctx, x, y, waagerecht, art, beladen, sc, pal) {
+    var L = Math.max(13, 10 * sc), S = Math.max(7, 5.6 * sc);
+    var w = waagerecht ? L : S, h = waagerecht ? S : L;
+    var x0 = x - w / 2, y0 = y - h / 2;
+    var farbe = art === "wartet" ? pal.wartet : art === "bedient" ? pal.uebergabe : art === "fahrt" ? pal.fahrt : pal.frei;
+    ctx.save();
+    ctx.fillStyle = art === "frei" ? pal.freiFuell : (beladen ? farbe : pal.leer);
+    ctx.fillRect(x0, y0, w, h);
+    if (art === "wartet") { schraffur(ctx, x0, y0, w, h, beladen ? pal.wartetLinie : pal.wartet, 4); ctx.setLineDash([3, 2]); }
+    ctx.strokeStyle = farbe;
+    ctx.lineWidth = art === "frei" ? 1.5 : 2;
+    ctx.strokeRect(x0 + 1, y0 + 1, w - 2, h - 2);
+    ctx.setLineDash([]);
+    ctx.restore();
+    if (beladen) { behaelter(ctx, x, y, Math.max(5, w * 0.6), Math.max(4, h * 0.6), pal, false); }
+  }
+  function tafel(ctx, text, cx, cy, fuell, textfarbe, wartend) {
+    ctx.font = SCHRIFT;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    var w = ctx.measureText(text).width + 10, h = 18;
+    ctx.fillStyle = fuell;
+    ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
+    if (wartend) { schraffur(ctx, cx - w / 2, cy - h / 2, w, h, "rgba(0,0,0,0.12)", 6); }
+    ctx.fillStyle = textfarbe;
+    ctx.fillText(text, cx, cy);
+  }
+  function hoehe(w, sz) {
+    return Math.round(w * bildY(Y1) / (weltRechts(sz) - X0)) + BODEN_PX;
+  }
+  function katzeY(sz, e) {
+    var laden = sz.kopf.betrieb === "laden";
+    var y = KATZE_LAND, mit = false;
+    if (e.phase === "schiff") {
+      var tri = 0.5 - 0.5 * Math.cos(2 * Math.PI * e.f);
+      y = KATZE_LAND + (KATZE_SCHIFF - KATZE_LAND) * tri;
+      mit = laden ? e.f < 0.5 : e.f >= 0.5;
+    } else if (e.phase === "uebergabe") {
+      mit = true;
+    } else if (e.phase === "wartet") {
+      mit = !laden;
+    }
+    return { y: y, mit: mit };
+  }
+  function bruecketext(e) {
+    if (e.phase === "schiff") { return "Schiffsseite"; }
+    if (e.phase === "uebergabe") { return "Übergabe"; }
+    if (e.phase === "wartet") { return "wartet: " + GRUND[e.grund]; }
+    if (e.phase === "stillstand") { return "Stillstand"; }
+    return "fertig";
+  }
+
+  function zeichneFeld(ctx, w, h, sz, z, pal) {
+    var an = sz.anlage, sc = w / (weltRechts(sz) - X0);
+    var nb = an.n_bruecken, ny = an.n_bloecke, i, j, b, e;
+    function X(x) { return (x - X0) * sc; }
+    function Y(y) { return bildY(y) * sc; }
+    function H(von, bis) { return Y(bis) - Y(von); }
+    var rechts = an.block_x[ny - 1] + 24, eng = 80 * sc < 105;
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, w, h);
+    // Schiff, Kai, Vorfeld
+    ctx.fillStyle = pal.schiff;
+    ctx.fillRect(X(-5), Y(SCHIFF_Y0), (rechts + 5) * sc, H(SCHIFF_Y0, SCHIFF_Y1));
+    ctx.fillStyle = pal.vorfeld;
+    ctx.fillRect(X(-5), Y(0), (rechts + 5) * sc, H(0, an.block_y - 4));
+    ctx.strokeStyle = pal.kai;
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(X(-5), Y(0)); ctx.lineTo(X(rechts), Y(0)); ctx.stroke();
+    ctx.font = SCHRIFT;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = pal.schiffText;
+    ctx.fillText("Schiff", X(-4), Y(-28));
+    ctx.fillStyle = pal.text;
+    ctx.fillText("Kai", X(-4), Y(-4));
+
+    // Blöcke
+    for (j = 0; j < ny; j++) {
+      var cx = an.block_x[j];
+      var y0 = an.block_y + 0.5 * an.bay_m, y1 = an.block_y + (an.n_bay + 0.5) * an.bay_m;
+      ctx.fillStyle = pal.block;
+      ctx.fillRect(X(cx - ASC_BREITE / 2), Y(y0), ASC_BREITE * sc, H(y0, y1));
+      ctx.strokeStyle = pal.blockRand;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(X(cx - ASC_BREITE / 2) + 0.5, Y(y0) + 0.5, ASC_BREITE * sc - 1, H(y0, y1) - 1);
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      for (i = 10; i < an.n_bay; i += 10) {
+        var yy = Y(an.block_y + i * an.bay_m);
+        ctx.moveTo(X(cx - ASC_BREITE / 2), yy); ctx.lineTo(X(cx + ASC_BREITE / 2), yy);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = pal.text;
+      ctx.textAlign = "center";
+      ctx.fillText(40 * sc < 52 ? String(j + 1) : "Block " + (j + 1), X(cx), Y(y1) + 14);
+      // Übergabeplätze am Blockkopf
+      for (i = 0; i < an.z; i++) {
+        var sp = slotB(an, j, i, an.z), pw = SLOT_B_BREITE / an.z - 1, ph = 7;
+        var phPx = H(sp[1] - ph / 2, sp[1] + ph / 2);
+        var bel = z.pb[j][i];
+        ctx.fillStyle = bel ? (bel.s === 2 ? pal.uebergabe : pal.platzFuell) : pal.vorfeld;
+        if (bel && bel.s === 2) { ctx.globalAlpha = 0.35; }
+        ctx.fillRect(X(sp[0] - pw / 2), Y(sp[1] - ph / 2), pw * sc, phPx);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = pal.platz;
+        ctx.lineWidth = 1;
+        if (bel && bel.s === 0) { ctx.setLineDash([3, 2]); }
+        ctx.strokeRect(X(sp[0] - pw / 2) + 0.5, Y(sp[1] - ph / 2) + 0.5, pw * sc - 1, phPx - 1);
+        ctx.setLineDash([]);
+        if (bel && bel.v < 0 && bel.s >= 2) {
+          behaelter(ctx, X(sp[0]), Y(sp[1]), Math.max(5, pw * sc * 0.7), Math.max(4, phPx * 0.5), pal, bel.s === 2);
+        }
+      }
+    }
+
+    // Brücken
+    for (b = 0; b < nb; b++) {
+      var bx = an.bruecken_x[b];
+      e = z.br[b];
+      var kz = katzeY(sz, e);
+      ctx.strokeStyle = pal.struktur;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(X(bx), Y(-35)); ctx.lineTo(X(bx), Y(11));
+      ctx.moveTo(X(bx - 9), Y(-35)); ctx.lineTo(X(bx + 9), Y(-35));
+      ctx.moveTo(X(bx - 9), Y(11)); ctx.lineTo(X(bx + 9), Y(11));
+      ctx.stroke();
+      // Plätze unter der Brücke
+      for (i = 0; i < an.p; i++) {
+        var sk = slotK(an, b, i, an.p), kw = SLOT_K_PITCH - 1, kh = 7;
+        var bk = z.pk[b][i], khPx = H(sk[1] - kh / 2, sk[1] + kh / 2);
+        ctx.fillStyle = bk ? pal.platzFuell : pal.bg;
+        ctx.fillRect(X(sk[0] - kw / 2), Y(sk[1] - kh / 2), kw * sc, khPx);
+        ctx.strokeStyle = pal.platz;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(X(sk[0] - kw / 2) + 0.5, Y(sk[1] - kh / 2) + 0.5, kw * sc - 1, khPx - 1);
+        if (bk && bk.v < 0) {
+          behaelter(ctx, X(sk[0]), Y(sk[1]), Math.max(5, kw * sc * 0.8), Math.max(4, khPx * 0.45), pal, bk.s === 2);
+        }
+      }
+      // Katze
+      var kf = e.phase === "schiff" ? pal.schiffsseite : e.phase === "uebergabe" ? pal.uebergabe : e.phase === "wartet" ? pal.wartet :
+        e.phase === "stillstand" ? pal.stillstand : pal.frei;
+      var kb = Math.max(10, 7 * sc), kl = Math.max(10, 6 * sc);
+      ctx.fillStyle = kf;
+      ctx.fillRect(X(bx) - kb / 2, Y(kz.y) - kl / 2, kb, kl);
+      if (e.phase === "wartet") { schraffur(ctx, X(bx) - kb / 2, Y(kz.y) - kl / 2, kb, kl, pal.wartetLinie, 4); }
+      ctx.strokeStyle = pal.text;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(X(bx) - kb / 2 + 0.5, Y(kz.y) - kl / 2 + 0.5, kb - 1, kl - 1);
+      if (kz.mit) { behaelter(ctx, X(bx), Y(kz.y) + kl / 2 + 3 * sc, Math.max(7, 5 * sc), Math.max(5, 3 * sc), pal, false); }
+      ctx.textAlign = "center";
+      ctx.fillStyle = pal.schiffText;
+      ctx.fillText((eng ? "B " : "Brücke ") + (b + 1), X(bx), Y(-40));
+      var text = bruecketext(e);
+      if (eng && e.phase === "wartet") { text = "wartet"; }
+      if (eng && e.phase === "schiff") { text = "Schiff"; }
+      tafel(ctx, text, X(bx), Y(-14), kf, e.phase === "wartet" ? pal.wartetText : e.phase === "fertig" ? pal.text : pal.chipText, e.phase === "wartet");
+    }
+
+    // Stapelkräne
+    for (j = 0; j < ny; j++) {
+      e = z.asc[j];
+      var pa = ascXY(an, j, e.bay, e.reihe);
+      var cxj = an.block_x[j];
+      var warte = e.code === 1 || e.code === 5;
+      var af = e.code === 0 ? pal.frei : warte ? pal.wartet : pal.asc;
+      ctx.strokeStyle = af;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(X(cxj - ASC_BREITE / 2) - 3, Y(pa[1])); ctx.lineTo(X(cxj + ASC_BREITE / 2) + 3, Y(pa[1]));
+      ctx.stroke();
+      var ab = Math.max(9, 4 * sc);
+      ctx.fillStyle = (e.code === 2) ? pal.leer : af;
+      ctx.fillRect(X(pa[0]) - ab / 2, Y(pa[1]) - ab / 2, ab, ab);
+      if (warte) { schraffur(ctx, X(pa[0]) - ab / 2, Y(pa[1]) - ab / 2, ab, ab, pal.wartetLinie, 4); }
+      ctx.strokeStyle = af;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(X(pa[0]) - ab / 2 + 1, Y(pa[1]) - ab / 2 + 1, ab - 2, ab - 2);
+      if (e.code === 4 || e.code === 5) { behaelter(ctx, X(pa[0]) + ab, Y(pa[1]), 7, 5, pal, false); }
+    }
+
+    // Fahrzeuge
+    var pos = positionen(sz, z);
+    for (i = 0; i < z.fz.length; i++) {
+      var q = z.fz[i], art;
+      if (q.art === "fahrt") { art = "fahrt"; }
+      else if (q.modus === 0) { art = "frei"; }
+      else if (q.modus === 2) { art = "bedient"; }
+      else { art = "wartet"; }
+      fahrzeug(ctx, X(pos[i].x), Y(pos[i].y), pos[i].waagerecht, art, q.beladen, sc, pal);
+    }
+
+    // Hinweis im Bild
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = pal.text;
+    ctx.fillText("Blöcke verkürzt gezeichnet.", 6, h - 38);
+    ctx.fillText("Fahrzeuge behindern sich in diesem Modell", 6, h - 22);
+    ctx.fillText("nicht und können sich überlagern.", 6, h - 6);
+    ctx.textBaseline = "middle";
+  }
+
+  /* Symbole der Legende (kleine Zeichenflächen) */
+  function symbol(ctx, art, w, h, pal) {
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, w, h);
+    var cx = w / 2, cy = h / 2;
+    function kasten(farbe) { ctx.fillStyle = farbe; ctx.fillRect(cx - 8, cy - 7, 16, 14); }
+    function kran(farbe) { ctx.strokeStyle = farbe; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(4, cy); ctx.lineTo(w - 4, cy); ctx.stroke(); ctx.fillStyle = farbe; ctx.fillRect(cx - 6, cy - 6, 12, 12); }
+    switch (art) {
+      case "schiff": kasten(pal.schiffsseite); break;
+      case "uebergabe": kasten(pal.uebergabe); break;
+      case "wartet": kasten(pal.wartet); schraffur(ctx, cx - 8, cy - 7, 16, 14, pal.wartetLinie, 4); break;
+      case "stillstand": kasten(pal.stillstand); break;
+      case "fz-leer": fahrzeug(ctx, cx, cy, true, "fahrt", false, 2, pal); break;
+      case "fz-beladen": fahrzeug(ctx, cx, cy, true, "fahrt", true, 2, pal); break;
+      case "fz-wartet": fahrzeug(ctx, cx, cy, true, "wartet", false, 2, pal); break;
+      case "fz-bedient": fahrzeug(ctx, cx, cy, true, "bedient", false, 2, pal); break;
+      case "fz-frei": fahrzeug(ctx, cx, cy, true, "frei", false, 2, pal); break;
+      case "platz-vorgemerkt":
+        ctx.strokeStyle = pal.platz; ctx.lineWidth = 1; ctx.setLineDash([3, 2]); ctx.strokeRect(cx - 6.5, cy - 8.5, 12, 16); ctx.setLineDash([]); break;
+      case "platz-container":
+        ctx.fillStyle = pal.platzFuell; ctx.fillRect(cx - 7, cy - 9, 14, 18);
+        ctx.strokeStyle = pal.platz; ctx.lineWidth = 1; ctx.strokeRect(cx - 6.5, cy - 8.5, 13, 17);
+        behaelter(ctx, cx, cy, 10, 7, pal, false); break;
+      case "asc": kran(pal.asc); break;
+      case "asc-wartet": kran(pal.wartet); schraffur(ctx, cx - 6, cy - 6, 12, 12, pal.wartetLinie, 4); break;
+      case "asc-frei": kran(pal.frei); break;
+      default: break;
+    }
+  }
+
+  return {
+    PHASEN: PHASEN, ASC_PHASEN: ASC_PHASEN, GRUND: GRUND, suche: suche, zaehleBis: zaehleBis, vorbereiten: vorbereiten, auswerten: auswerten,
+    positionen: positionen, ortXY: ortXY, wegXY: wegXY, slotK: slotK, slotB: slotB, ascXY: ascXY, weltRechts: weltRechts,
+    palette: palette, hoehe: hoehe, zeichneFeld: zeichneFeld, symbol: symbol, bruecketext: bruecketext
+  };
+})();
+if (typeof module !== "undefined" && module.exports) { module.exports = Kern; }
+</script>
+
+<script id="ui">
+"use strict";
+(function () {
+  if (typeof document === "undefined") { return; }
+  var DATEN = JSON.parse(document.getElementById("daten").textContent);
+  var DUNKEL = !!DATEN.dunkel;
+  if (DUNKEL) { document.documentElement.classList.add("dunkel"); }
+  var DAUER = Math.min.apply(null, DATEN.felder.map(function (f) { return f.szene.dauer; }));
+  var LEGENDE = [
+    ["schiff", "Brücke an der Schiffsseite (blau)"], ["uebergabe", "Brücke: Übergabe an Land (grün)"],
+    ["wartet", "Brücke wartet (orange, schraffiert)"], ["stillstand", "Brücke: Stillstand (rot, nur wenn zugeschaltet)"],
+    ["fz-leer", "Fahrzeug fährt leer"], ["fz-beladen", "Fahrzeug fährt beladen"], ["fz-wartet", "Fahrzeug mit Auftrag wartet"],
+    ["fz-bedient", "Fahrzeug wird bedient (grün)"], ["fz-frei", "Fahrzeug ohne Auftrag (grau)"],
+    ["platz-vorgemerkt", "Übergabeplatz vorgemerkt"], ["platz-container", "Container liegt auf dem Platz"],
+    ["asc", "Stapelkran arbeitet (violett)"], ["asc-wartet", "Stapelkran wartet"], ["asc-frei", "Stapelkran ohne Auftrag"]
+  ];
+  var S = { zeit: 0, spielt: false, tempo: 20, felder: [], letzteMs: null, schmutzig: true, srLetzt: 0 };
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) { Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); }); }
+    if (text !== undefined && text !== null) { e.textContent = text; }
+    return e;
+  }
+  function setzeText(knoten, text) { if (knoten._t !== text) { knoten._t = text; knoten.textContent = text; } }
+  function zeitKurz(s) {
+    s = Math.round(s);
+    var m = Math.floor(s / 60), r = s % 60;
+    return m + " min " + (r < 10 ? "0" : "") + r + " s";
+  }
+
+  function baueFeld(daten) {
+    var sz = Kern.vorbereiten(daten.szene);
+    var wurzel = el("section", { "class": "feld" });
+    wurzel.appendChild(el("h2", null, daten.titel));
+    var zeile = el("p", { "class": "zeile" });
+    wurzel.appendChild(zeile);
+    var leinwand = el("canvas", { "class": "leinwand", role: "img", "aria-label": "Draufsicht: " + daten.titel });
+    leinwand.textContent = "Draufsicht des Terminals; der Stand steht im Absatz für Screenreader.";
+    wurzel.appendChild(leinwand);
+    return { sz: sz, titel: daten.titel, wurzel: wurzel, zeile: zeile, leinwand: leinwand, ctx: leinwand.getContext("2d"), breite: 0, z: null };
+  }
+  function groesse(f) {
+    var w = Math.floor(f.leinwand.clientWidth || 0);
+    if (!w) { return false; }
+    var h = Kern.hoehe(w, f.sz), dpr = window.devicePixelRatio || 1;
+    if (w !== f.breite || dpr !== f.dpr) {
+      f.breite = w; f.dpr = dpr; f.hoehe = h;
+      f.leinwand.width = Math.round(w * dpr);
+      f.leinwand.height = Math.round(h * dpr);
+      f.leinwand.style.height = h + "px";
+    }
+    return true;
+  }
+  function stand(f, z) {
+    var fertig = z.fertigGesamt + " (" + z.fertig.join(" / ") + " je Brücke)";
+    var warte = z.warteAnteil === null ? "" : Math.round(100 * z.warteAnteil) + " %";
+    return "Im Ausschnitt fertig: " + fertig + "." + (warte ? " Brücken haben bisher " + warte + " der Zeit gewartet." : "");
+  }
+  function zeichneAlles() {
+    var pal = Kern.palette(DUNKEL);
+    S.felder.forEach(function (f) {
+      if (!groesse(f)) { return; }
+      f.ctx.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
+      var z = Kern.auswerten(f.sz, S.zeit);
+      Kern.zeichneFeld(f.ctx, f.breite, f.hoehe, f.sz, z, pal);
+      f.z = z;
+      setzeText(f.zeile, stand(f, z));
+    });
+  }
+  function srAktualisieren(erzwingen) {
+    var jetzt = Date.now();
+    if (!erzwingen && jetzt - S.srLetzt < 2000) { return; }
+    S.srLetzt = jetzt;
+    var teile = ["Zeit " + zeitKurz(S.zeit) + " im Ausschnitt."];
+    S.felder.forEach(function (f) {
+      if (!f.z) { return; }
+      var br = f.z.br.map(function (e, i) { return "Brücke " + (i + 1) + ": " + Kern.bruecketext(e); }).join("; ");
+      teile.push(f.titel + ": " + stand(f, f.z) + " " + br + ".");
+    });
+    setzeText($("sr-text"), teile.join(" "));
+  }
+  function zeigeSteuerung() {
+    var r = $("regler");
+    r.value = String(Math.round(S.zeit));
+    r.setAttribute("aria-valuetext", zeitKurz(S.zeit));
+    setzeText($("zeit-text"), zeitKurz(S.zeit));
+    setzeText($("b-spiel"), S.spielt ? "Pause" : "Abspielen");
+  }
+  function setzeZeit(t) { S.zeit = Math.max(0, Math.min(DAUER, t)); S.schmutzig = true; }
+  function spielen(ein) {
+    S.spielt = !!ein;
+    if (S.spielt && S.zeit >= DAUER) { S.zeit = 0; }
+    S.letzteMs = null;
+    S.schmutzig = true;
+  }
+  function schritt(ms) {
+    if (S.spielt) {
+      if (S.letzteMs !== null) {
+        S.zeit += Math.min(0.25, (ms - S.letzteMs) / 1000) * S.tempo;
+        if (S.zeit >= DAUER) { S.zeit = DAUER; S.spielt = false; }
+        S.schmutzig = true;
+      }
+      S.letzteMs = ms;
+    } else {
+      S.letzteMs = null;
+    }
+    if (S.schmutzig) {
+      S.schmutzig = false;
+      zeichneAlles();
+      zeigeSteuerung();
+      srAktualisieren(!S.spielt);
+    }
+    window.requestAnimationFrame(schritt);
+  }
+  function zeichneLegende() {
+    if (!$("legendenkasten").open) { return; }
+    var pal = Kern.palette(DUNKEL), cs = $("legende").querySelectorAll("canvas");
+    for (var i = 0; i < cs.length; i++) {
+      var c = cs[i], ctx = c.getContext("2d"), dpr = window.devicePixelRatio || 1;
+      c.width = Math.round(44 * dpr); c.height = Math.round(30 * dpr);
+      c.style.width = "44px"; c.style.height = "30px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      Kern.symbol(ctx, c.getAttribute("data-art"), 44, 30, pal);
+    }
+  }
+
+  // Streamlit misst die Höhe des Rahmens so, dass er nur wachsen kann (die Dokumenthöhe ist nie kleiner als der Rahmen). Wird der Inhalt
+  // flacher (breiteres Fenster, zugeklappte Legende), bliebe darunter Leerraum; darum meldet die Seite ihre Inhaltshöhe zusätzlich selbst.
+  function meldeHoeheAnStreamlit() {
+    var eltern = window.parent;
+    if (!eltern || eltern === window || typeof ResizeObserver === "undefined") { return; }
+    new ResizeObserver(function () {
+      window.setTimeout(function () {            // nach der eigenen Messung von Streamlit, damit diese Meldung zuletzt ankommt
+        var kasten = document.body.getBoundingClientRect();
+        if (kasten.height > 0) {
+          eltern.postMessage({ type: "streamlit:iframe:setSize", width: Math.ceil(kasten.width), height: Math.ceil(kasten.height) }, "*");
+        }
+      }, 0);
+    }).observe(document.body);
+  }
+
+  function start() {
+    var felder = $("felder");
+    if (DATEN.felder.length > 1) { felder.classList.add("zwei"); }
+    DATEN.felder.forEach(function (d) { var f = baueFeld(d); felder.appendChild(f.wurzel); S.felder.push(f); });
+    var ul = $("legende");
+    LEGENDE.forEach(function (eintrag) {
+      var li = el("li");
+      li.appendChild(el("canvas", { width: "44", height: "30", "aria-hidden": "true", "data-art": eintrag[0] }));
+      li.appendChild(el("span", null, eintrag[1]));
+      ul.appendChild(li);
+    });
+    $("legendenkasten").addEventListener("toggle", zeichneLegende);
+    $("regler").max = String(Math.floor(DAUER));
+    $("tempo").addEventListener("change", function () { S.tempo = Number($("tempo").value); S.letzteMs = null; });
+    $("b-anfang").addEventListener("click", function () { setzeZeit(0); });
+    $("b-zurueck").addEventListener("click", function () { setzeZeit(S.zeit - 10); });
+    $("b-vor").addEventListener("click", function () { setzeZeit(S.zeit + 10); });
+    $("b-spiel").addEventListener("click", function () { spielen(!S.spielt); });
+    $("regler").addEventListener("input", function () { setzeZeit(Number($("regler").value)); });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key !== " " && ev.code !== "Space") { return; }
+      var tg = ev.target, tag = tg && tg.tagName ? tg.tagName : "";
+      if (tag === "BUTTON" || tag === "SELECT" || tag === "SUMMARY") { return; }
+      ev.preventDefault();
+      spielen(!S.spielt);
+    });
+    var neu = function () { S.schmutzig = true; };
+    if (typeof ResizeObserver !== "undefined") {
+      var ro = new ResizeObserver(neu);
+      S.felder.forEach(function (f) { ro.observe(f.leinwand); });
+    }
+    window.addEventListener("resize", neu);
+    meldeHoeheAnStreamlit();
+    zeigeSteuerung();
+    zeichneAlles();
+    window.requestAnimationFrame(schritt);
+  }
+  start();
+})();
+</script>
+</body>
+</html>
